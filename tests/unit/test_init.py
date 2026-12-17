@@ -194,4 +194,5 @@ def test_detect_linux_gpu(monkeypatch):
         raise FileNotFoundError("nvidia-smi")
 
     monkeypatch.setattr(hw.subprocess, "run", missing)
-    assert hw.detect().engine is None
+    monkeypatch.setattr(hw, "_linux_mem", lambda: 32.0)  # CI runs on macOS: no /proc/meminfo
+    assert (hw.detect().mem_gb, hw.detect().engine) == (32.0, None)

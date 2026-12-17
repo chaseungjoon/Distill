@@ -47,10 +47,13 @@ def test_cuda_trains_in_a_subprocess(tmp_path, monkeypatch):
     monkeypatch.setattr(engine, "CUDA", True)
     monkeypatch.setattr(engine.subprocess, "Popen", P)
     logged = []
-    engine.train("Qwen/Qwen3-4B-Instruct-2507", tmp_path / "data", tmp_path, 10, logged.append)
+    engine.train(
+        "Qwen/Qwen3-4B-Instruct-2507", tmp_path / "data", tmp_path, 10, logged.append, precision="8bit"
+    )
     assert calls[0][1:] == ["-m", "distill.cuda", "train", "Qwen/Qwen3-4B-Instruct-2507"] + [
         str(tmp_path / "data"),
         str(tmp_path),
         "10",
+        "8bit",
     ]
     assert logged == ["Trainable parameters: 0.1%", "    10    2.500"]

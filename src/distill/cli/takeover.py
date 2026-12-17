@@ -155,7 +155,11 @@ def run(
             out.print(f"[red]{t['name']} isn't approved; see `distill status`[/red]")
             raise typer.Exit(1)
         msgs = train.shorten(text, engine.tokenizer(r["base_model"]))
-        print(engine.generate(r["base_model"], Path(r["adapter_path"]), msgs, max_tokens))
+        print(
+            engine.generate(
+                r["base_model"], Path(r["adapter_path"]), msgs, max_tokens, precision=r["precision"]
+            )
+        )
     finally:
         db.close()
 

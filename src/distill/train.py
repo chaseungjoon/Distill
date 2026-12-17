@@ -150,7 +150,7 @@ def run(
     try:
         n = write_data(exs, out / "data")
         log(f"{name}: training on {n} examples ({iters(n)} steps) with {repo}")
-        train_fn(repo, out / "data", out, iters(n), log)
+        train_fn(repo, out / "data", out, iters(n), log, precision=cfg.precision)
     finally:
         shutil.rmtree(
             out / "data", ignore_errors=True
@@ -175,7 +175,8 @@ def auto(
         exs = fit(examples(db, t["id"], "train"), tok)
         last = last_run(db, t["id"])
         if len(exs) < cfg.min_examples or (
-            last and (last["base_model"], last["fp"]) == (repo, fingerprint(exs))
+            last
+            and (last["base_model"], last["precision"], last["fp"]) == (repo, cfg.precision, fingerprint(exs))
         ):
             continue
         if sched.failed_recently(db, t["id"], time.time()):

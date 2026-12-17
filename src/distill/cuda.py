@@ -10,27 +10,21 @@ import random
 import sys
 from pathlib import Path
 
-from distill import config, engine
+from distill import engine
 
 LORA_R, LORA_ALPHA = 8, 16
 
 
-def precision() -> str:
-    try:
-        return config.load().precision
-    except FileNotFoundError:
-        return "4bit"
-
-
-def load(repo: str, quantize: bool = True):
+def load(repo: str, precision: str | None):
+    """The base model, quantized to `precision` ("4bit" or "8bit"); None loads it unquantized."""
     os.environ.setdefault("USE_HUB_KERNELS", "NO")  # transformers 5 otherwise downloads kernels at load
     import torch
     from transformers import AutoModelForCausalLM, BitsAndBytesConfig
 
     q = None
-    if quantize and precision() == "8bit":
+    if precision == "8bit":
         q = BitsAndBytesConfig(load_in_8bit=True)
-    elif quantize:
+    elif precision:
         q = BitsAndBytesConfig(
             load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16
         )
@@ -54,7 +48,7 @@ def read(data: Path, name: str, tok, seq: int) -> list:
     return [encode(tok, json.loads(r)["messages"], seq) for r in rows]
 
 
-def train(repo: str, data: Path, out: Path, iters: int) -> None:
+def train(repo: str, data: Path, out: Path, iters: int, precision: str) -> None:
     import torch
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
 
@@ -62,7 +56,7 @@ def train(repo: str, data: Path, out: Path, iters: int) -> None:
     seq, accum = int(opt["--max-seq-length"]), int(opt["--grad-accumulation-steps"])
     report = int(opt["--steps-per-report"])
     tok = engine.tokenizer(repo)
-    model = prepare_model_for_kbit_training(load(repo), use_gradient_checkpointing=True)
+    model = prepare_model_for_kbit_training(load(repo, precision), use_gradient_checkpointing=True)
     lora = LoraConfig(r=LORA_R, lora_alpha=LORA_ALPHA, target_modules="all-linear", task_type="CAUSAL_LM")
     model = get_peft_model(model, lora)
     k, total = model.get_nb_trainable_parameters()
@@ -101,7 +95,7 @@ def train(repo: str, data: Path, out: Path, iters: int) -> None:
 def fuse(repo: str, adapter: Path, out: Path) -> None:
     from peft import PeftModel
 
-    model = PeftModel.from_pretrained(load(repo, quantize=False), str(adapter)).merge_and_unload()
+    model = PeftModel.from_pretrained(load(repo, None), str(adapter)).merge_and_unload()
     model.save_pretrained(out)
     engine.tokenizer(repo).save_pretrained(out)
 
@@ -109,15 +103,15 @@ def fuse(repo: str, adapter: Path, out: Path) -> None:
 _loaded: dict = {}
 
 
-def generate(repo: str, adapter: Path | None, messages: list[dict], max_tokens: int) -> str:
+def generate(repo: str, adapter: Path | None, messages: list[dict], max_tokens: int, precision: str) -> str:
     import torch
     from peft import PeftModel
 
-    k = (repo, str(adapter))
+    k = (repo, str(adapter), precision)
     if k not in _loaded:
         _loaded.clear()  # one model in memory at a time
         torch.cuda.empty_cache()
-        model = load(repo)
+        model = load(repo, precision)
         _loaded[k] = PeftModel.from_pretrained(model, str(adapter)) if adapter else model
     model, tok = _loaded[k], engine.tokenizer(repo)
     text = tok.apply_chat_template(messages, add_generation_prompt=True, tokenize=False)
@@ -130,6 +124,6 @@ def generate(repo: str, adapter: Path | None, messages: list[dict], max_tokens: 
 if __name__ == "__main__":
     cmd, repo, *rest = sys.argv[1:]
     if cmd == "train":
-        train(repo, Path(rest[0]), Path(rest[1]), int(rest[2]))
+        train(repo, Path(rest[0]), Path(rest[1]), int(rest[2]), rest[3])
     else:
         fuse(repo, Path(rest[0]), Path(rest[1]))

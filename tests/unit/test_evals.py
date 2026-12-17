@@ -152,7 +152,7 @@ def env(tmp_path, monkeypatch):
 
 
 def gen_with(student):
-    return lambda repo, adapter, msgs, cap: (
+    return lambda repo, adapter, msgs, cap, precision: (
         student if adapter else "**Update** the code as requested in a long way"
     )
 
@@ -216,7 +216,7 @@ def test_connect_adds_median_generation_column_to_existing_database(tmp_path):
 
 def test_evaluate_not_ready_when_no_better_than_base(env):
     db, cfg, tid, sent = env
-    same = lambda repo, adapter, msgs, cap: "Fix the bug"
+    same = lambda repo, adapter, msgs, cap, precision: "Fix the bug"
     eid = evals.evaluate(db, cfg, tid, gen=same, emb=emb, tok=Tok(), log=lambda s: None)
     e = db.execute("select * from evals where id = ?", (eid,)).fetchone()
     assert not e["passed"] and "untrained" in e["reasons"]
@@ -279,7 +279,7 @@ def test_samples_skip_captures_deleted_during_the_eval(env):
     db, cfg, tid, _ = env
     gone = []
 
-    def gen(repo, adapter, msgs, cap):
+    def gen(repo, adapter, msgs, cap, precision):
         if not gone:  # retention runs in the proxy while we generate
             gone.append(
                 db.execute("select min(capture_id) from splits where split = 'holdout'").fetchone()[0]
@@ -457,7 +457,7 @@ PY, JS, BAD = (
 
 
 def code_eval(db, cfg, tid, student):
-    gen = lambda repo, adapter, msgs, cap: student(msgs[0]["content"]) if adapter else "nothing"
+    gen = lambda repo, adapter, msgs, cap, precision: student(msgs[0]["content"]) if adapter else "nothing"
     same = lambda xs: np.array([[0.0, 1.0] if x == "nothing" else [1.0, 0.0] for x in xs])
     eid = evals.evaluate(db, cfg, tid, gen=gen, emb=same, tok=Tok(), log=lambda s: None)
     return db.execute("select runs_ok, reasons from evals where id = ?", (eid,)).fetchone()

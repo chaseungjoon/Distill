@@ -27,10 +27,14 @@ LORA = {
 }
 
 
-def train(repo: str, data: Path, out: Path, iters: int, log: Callable[[str], None] = print) -> None:
+def train(
+    repo: str, data: Path, out: Path, iters: int, log: Callable[[str], None] = print, *, precision: str
+) -> None:
+    """`precision` only matters on cuda: mlx repos are already quantized."""
     out.mkdir(parents=True, exist_ok=True)
     if CUDA:
         cmd = [sys.executable, "-m", "distill.cuda", "train", repo, str(data), str(out), str(iters)]
+        cmd += [precision]
     else:
         cmd = [sys.executable, "-m", "mlx_lm", "lora", "--model", repo, "--train", "--data", str(data)]
         cmd += ["--adapter-path", str(out), "--iters", str(iters), "--mask-prompt", "--grad-checkpoint"]
@@ -79,11 +83,14 @@ def tokenizer(repo: str):
 _loaded: dict = {}
 
 
-def generate(repo: str, adapter: Path | None, messages: list[dict], max_tokens: int = 512) -> str:
+def generate(
+    repo: str, adapter: Path | None, messages: list[dict], max_tokens: int = 512, *, precision: str
+) -> str:
+    """Pass the run's precision, so the base loads as it was trained and evaluated."""
     if CUDA:
         from distill import cuda
 
-        out = cuda.generate(repo, adapter, messages, max_tokens)
+        out = cuda.generate(repo, adapter, messages, max_tokens, precision)
     else:
         out = _mlx_generate(repo, adapter, messages, max_tokens)
     # some chat templates (Qwen3) wrap answers in an empty think block in training data

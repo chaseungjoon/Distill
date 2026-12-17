@@ -93,9 +93,9 @@ def evaluate(
     for _, prompt, _ in ho:
         messages = train.shorten(prompt, tok)
         started = time.perf_counter()
-        student.append(gen(repo, run["adapter_path"], messages, cap))
+        student.append(gen(repo, run["adapter_path"], messages, cap, precision=run["precision"]))
         generation_times.append((time.perf_counter() - started) * 1000)
-    base = [gen(repo, None, train.shorten(t, tok), cap) for _, t, _ in ho]
+    base = [gen(repo, None, train.shorten(t, tok), cap, precision=run["precision"]) for _, t, _ in ho]
 
     name = task["key"].removeprefix("builtin:")
     s = Scores(
